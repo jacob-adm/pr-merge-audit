@@ -12,8 +12,11 @@ runner; everything about the repository under test is in a configuration file ke
 project.
 
 It is one of six audit tools that print the same result format with `--audit-json`.
-[suite-gate](https://github.com/jacob-adm/suite-gate) runs them together and gives one verdict per
-branch, as a command, a GitHub Action or an MCP server for coding agents.
+[suite-gate](https://github.com/jacob-adm/suite-gate) runs four of them together and gives one
+verdict per branch. Its gate does not run pr-merge-audit, because a merge test builds every open
+pull request, which is too slow for a check on each branch. suite-gate's MCP server runs
+`pr-merge-audit report` on a results file that `pr-merge-audit build` wrote, so a coding agent can
+read which pull requests merged, conflicted or failed their tests.
 
 ## Example output
 
