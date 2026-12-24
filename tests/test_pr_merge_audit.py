@@ -1848,13 +1848,16 @@ class AuditJson(unittest.TestCase):
                     out, doc = self.run_report(path)
                     self.assertEqual((out.returncode, doc["findings"]), (2, []))
                     self.assertTrue(doc["errors"][0]["message"].startswith("cannot read results"))
-                    # --json says the same, instead of an empty list that reads as no findings.
-                    plain = subprocess.run([sys.executable, str(ROOT / "pr_merge_audit.py"), "report",
-                                            "--json", "--results", str(path)],
-                                           capture_output=True, text=True)
-                    self.assertNotEqual(plain.returncode, 0)
-                    self.assertEqual(plain.stdout, "")
-                    self.assertIn("not a build's results", plain.stderr)
+                    # --json and the Markdown report say the same, instead of an empty list
+                    # that reads as no findings or a traceback.
+                    for extra in (["--json"], []):
+                        plain = subprocess.run([sys.executable, str(ROOT / "pr_merge_audit.py"), "report",
+                                                *extra, "--results", str(path)],
+                                               capture_output=True, text=True)
+                        self.assertNotEqual(plain.returncode, 0)
+                        self.assertEqual(plain.stdout, "")
+                        self.assertIn("not a build's results", plain.stderr)
+                        self.assertNotIn("Traceback", plain.stderr)
 
     def test_usage_error_writes_the_object(self):
         """--json with --audit-json is a usage error, still written as one object."""

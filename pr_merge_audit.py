@@ -1842,12 +1842,13 @@ def cmd_report(cfg, args):
     if args.audit_json:
         return report_audit(args)
     res = json.loads(Path(args.results).read_text(encoding="utf-8"))
+    # A snapshot, an empty object or a cut-off file holds no build to report.
+    try:
+        check_results(res)
+    except ValueError as exc:
+        sys.exit(f"{args.results}: {exc}")
     # Render, then write to a file or standard output.
     if args.json:
-        try:
-            check_results(res)
-        except ValueError as exc:
-            sys.exit(f"{args.results}: {exc}")
         text = json.dumps(findings(res), indent=2, sort_keys=True) + "\n"
     else:
         text = render(cfg, res)

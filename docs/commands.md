@@ -191,7 +191,8 @@ audit tools: 1 if any finding is above `info`, 0 if none, and 2 if the results f
 read, is not a build's results (it lacks the `order`, `steps` and `not_tried` lists every build
 writes, as a snapshot or a cut-off file does), or the arguments are wrong. The object is written
 in each case, to standard output or `--out`, and an error is also written to standard error.
-`--json` stops with that error instead of writing an empty list.
+`--json` and the Markdown report stop with that error instead of writing an empty list or a
+traceback.
 
 ## verify
 
