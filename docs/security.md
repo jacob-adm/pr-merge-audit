@@ -39,8 +39,9 @@ What the tool does to limit damage short of that:
   `pass_env` and `env`; anything listed there is visible to every PR's code.
 - Test output is written to disk and at most 4 MB of it is read back.
 - Text taken from test output is put in the report only inside code spans, with backticks
-  replaced, `|` escaped in tables, control characters removed and a length cap, so it cannot add
-  mentions, links, images or table rows to a comment.
+  replaced, `|` escaped in tables, control characters (C0, DEL and C1) and bidi override and
+  isolate characters removed and a length cap, so it cannot add mentions, links, images or table
+  rows to a comment, drive a terminal that shows the report, or display in another order.
 - The work directory is only ever deleted if it holds the `.audit-workspace` marker the tool
   wrote there.
 - `GITHUB_TOKEN` is sent only to the configured API host and is not passed on by redirects.

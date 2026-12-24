@@ -188,8 +188,11 @@ evidence is then `{"ref": "results"}`.
 
 Unlike the Markdown report and `--json`, which exit 0, `report --audit-json` exits like the other
 audit tools: 1 if any finding is above `info`, 0 if none, and 2 if the results file cannot be
-read or the arguments are wrong. The object is written in each case, to standard output or
-`--out`, and an error is also written to standard error.
+read, is not a build's results (it lacks the `order`, `steps` and `not_tried` lists every build
+writes, as a snapshot or a cut-off file does), or the arguments are wrong. The object is written
+in each case, to standard output or `--out`, and an error is also written to standard error.
+`--json` and the Markdown report stop with that error instead of writing an empty list or a
+traceback.
 
 ## verify
 
@@ -199,4 +202,5 @@ it also compares them with that file byte for byte. See [Testing](testing.md#sel
 ## estimate
 
 `estimate` times one test-suite run on the base on this machine and scales it by the run counts
-of a reference build of the same project. See [Timings](timings.md).
+of a reference build of the same project. Its setup and test commands run without network unless
+the config says `"network": "allowed"`, as in `build`. See [Timings](timings.md).

@@ -1395,10 +1395,15 @@ def confirmed(c):
     return bool(c.get("culprit")) and c["pair"]["outcome"] not in ("pass", "flaky")
 
 
+# C0, DEL and C1 controls (a terminal reads U+009B as CSI and U+009D as OSC), and the bidi
+# embedding, override and isolate characters that make text display in another order.
+CONTROLS = re.compile("[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]+")
+
+
 def clean(text, table=False):
     """Text from test output, made safe inside a Markdown code span (and a table cell)."""
     # Collapse control characters, neutralise backticks and cap the length.
-    text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(text)).replace("`", "'")
+    text = CONTROLS.sub(" ", str(text)).replace("`", "'")
     if len(text) > 200:
         text = text[:200] + "..."
     return text.replace("|", "\\|") if table else text
@@ -1409,7 +1414,7 @@ def prose(text):
 
     Keeps a name or reason from adding table cells, list items, links, mentions or HTML.
     """
-    text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(text))
+    text = CONTROLS.sub(" ", str(text))
     return re.sub(r"([\\`*_\[\]<>|#!~&@])", r"\\\1", text)
 
 
@@ -1704,6 +1709,16 @@ NOT_TRIED_LABELS = [
 ]
 
 
+def check_results(res):
+    """Raise ValueError unless `res` holds the build records every build writes, so a snapshot,
+    an empty object or a cut-off file is never read as a build that found nothing."""
+    if not isinstance(res, dict):
+        raise ValueError("not a results object")
+    for key in ("order", "steps", "not_tried"):
+        if not isinstance(res.get(key), list):
+            raise ValueError("not a build's results: %r is missing or not a list" % key)
+
+
 def findings(res):
     """The report's findings as flat records: one per PR, in build order then not tried, then
     one per probe. Each value comes from the results file as it is."""
@@ -1827,6 +1842,11 @@ def cmd_report(cfg, args):
     if args.audit_json:
         return report_audit(args)
     res = json.loads(Path(args.results).read_text(encoding="utf-8"))
+    # A snapshot, an empty object or a cut-off file holds no build to report.
+    try:
+        check_results(res)
+    except ValueError as exc:
+        sys.exit(f"{args.results}: {exc}")
     # Render, then write to a file or standard output.
     if args.json:
         text = json.dumps(findings(res), indent=2, sort_keys=True) + "\n"
@@ -1844,8 +1864,7 @@ def report_audit(args):
     errors, res = [], {}
     try:
         res = json.loads(Path(args.results).read_text(encoding="utf-8"))
-        if not isinstance(res, dict):
-            raise ValueError("not a results object")
+        check_results(res)
         doc = audit_result(res)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         errors.append("cannot read results file %s: %s" % (args.results, exc))
@@ -1885,6 +1904,9 @@ def cmd_estimate(cfg, args):
         sys.exit(f"{args.reference} has no test_runs counts; use results from a newer build")
     check_git()
     bundle = args.bundle or str(Path(args.snapshot).with_suffix(".bundle"))
+    # The timed run is a setup and test run like a build's: without network unless allowed.
+    cfg = dict(cfg)
+    cfg["_net_prefix"], _ = no_network(cfg)
     # Time one real test-suite run on the base, on this machine.
     ws = Workspace(cfg, snap, bundle, args.work)
     wt = ws.tree("estimate", ws.base)

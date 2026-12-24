@@ -1135,6 +1135,17 @@ class Helpers(unittest.TestCase):
         self.assertNotRegex(text, r"(?<!\\)\|")
         self.assertLessEqual(len(text), 203 + text.count("\\"))
 
+    def test_report_drops_c1_and_bidi_controls_from_test_output(self):
+        """C1 controls (a terminal's CSI and OSC) and bidi overrides in test output do not reach the report."""
+        hostile = "x\u009b2J\u009d0;title\u0007\u202eevil\u2066y"
+        res = json.loads((GOLDEN / "results.json").read_text())
+        res["probes"][-1]["message"] = hostile
+        text = audit.render({}, res)
+        self.assertIn("evil", text)
+        self.assertNotRegex(text, "[\u0080-\u009f\u202a-\u202e\u2066-\u2069]")
+        self.assertEqual(audit.clean(hostile), "x 2J 0;title evil y")
+        self.assertNotRegex(audit.prose(hostile), "[\u0080-\u009f\u202a-\u202e\u2066-\u2069]")
+
     def test_scan_without_patterns_uses_exit_status(self):
         """Without output patterns, only the exit status decides the outcome."""
         self.assertEqual(audit.scan({}, 0, "anything")["outcome"], "pass")
@@ -1586,6 +1597,28 @@ class Network(unittest.TestCase):
             self.assertTrue(res["network"]["blocked"])
             self.assertEqual(res["base_tests"]["outcome"], "pass")
 
+    @unittest.skipIf(os.name == "nt", "Windows has no unprivileged way to block the network")
+    def test_estimate_runs_its_commands_without_network(self):
+        """estimate's timed run is a setup and test run too: no route out unless allowed."""
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            cfg, snap, bundle = small_project(tmp, PASSING, "SUCCESS")
+            ref = build(cfg, snap, bundle, tmp, "ref")
+            (tmp / "ref.json").write_text(json.dumps(ref))
+            # The setup command records whether an outside address was reachable from inside.
+            mark = tmp / "route.txt"
+            record = audit.NO_ROUTE_CHECK.replace(
+                "    sys.exit(1)", "    open(sys.argv[1], 'w').write('reachable'); sys.exit(1)")
+            record += "open(sys.argv[1], 'w').write('no route')\n"
+            cfg = dict(cfg, setup_cmd=["{python}", "-c", record, str(mark)])
+            args = argparse.Namespace(snapshot=str(snap), bundle=str(bundle), reference=str(tmp / "ref.json"),
+                                      work=str(tmp / "work-estimate"))
+            with contextlib.redirect_stdout(io.StringIO()):
+                audit.cmd_estimate(cfg, args)
+            self.assertEqual(mark.read_text(), "no route")
+
     def test_report_states_the_network(self):
         """The procedure says whether the network was blocked, and how."""
         res = json.loads((GOLDEN / "results.json").read_text())
@@ -1800,6 +1833,31 @@ class AuditJson(unittest.TestCase):
                     self.assertEqual((out.returncode, doc["findings"]), (2, []))
                     self.assertTrue(doc["errors"][0]["message"].startswith("cannot read results"))
                     self.assertIn("cannot read results", out.stderr)
+
+    def test_object_without_build_records_is_not_clean(self):
+        """A JSON object that holds no build (empty, a snapshot, a cut-off file) is exit 2."""
+        res = json.loads((GOLDEN / "results.json").read_text())
+        snapshot = dict(res["snapshot"], prs=[{"number": 1, "title": "p1", "head": "0" * 40,
+                                                "draft": False, "status": "SUCCESS", "files": []}])
+        partial = {k: v for k, v in res.items() if k not in ("order", "steps")}
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, content in (("empty", {}), ("snapshot", snapshot), ("partial", partial),
+                                  ("order not a list", dict(res, order="12"))):
+                with self.subTest(name):
+                    path = self.write_results(tmp, content)
+                    out, doc = self.run_report(path)
+                    self.assertEqual((out.returncode, doc["findings"]), (2, []))
+                    self.assertTrue(doc["errors"][0]["message"].startswith("cannot read results"))
+                    # --json and the Markdown report say the same, instead of an empty list
+                    # that reads as no findings or a traceback.
+                    for extra in (["--json"], []):
+                        plain = subprocess.run([sys.executable, str(ROOT / "pr_merge_audit.py"), "report",
+                                                *extra, "--results", str(path)],
+                                               capture_output=True, text=True)
+                        self.assertNotEqual(plain.returncode, 0)
+                        self.assertEqual(plain.stdout, "")
+                        self.assertIn("not a build's results", plain.stderr)
+                        self.assertNotIn("Traceback", plain.stderr)
 
     def test_usage_error_writes_the_object(self):
         """--json with --audit-json is a usage error, still written as one object."""
