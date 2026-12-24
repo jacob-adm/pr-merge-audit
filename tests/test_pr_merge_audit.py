@@ -1135,6 +1135,17 @@ class Helpers(unittest.TestCase):
         self.assertNotRegex(text, r"(?<!\\)\|")
         self.assertLessEqual(len(text), 203 + text.count("\\"))
 
+    def test_report_drops_c1_and_bidi_controls_from_test_output(self):
+        """C1 controls (a terminal's CSI and OSC) and bidi overrides in test output do not reach the report."""
+        hostile = "x\u009b2J\u009d0;title\u0007\u202eevil\u2066y"
+        res = json.loads((GOLDEN / "results.json").read_text())
+        res["probes"][-1]["message"] = hostile
+        text = audit.render({}, res)
+        self.assertIn("evil", text)
+        self.assertNotRegex(text, "[\u0080-\u009f\u202a-\u202e\u2066-\u2069]")
+        self.assertEqual(audit.clean(hostile), "x 2J 0;title evil y")
+        self.assertNotRegex(audit.prose(hostile), "[\u0080-\u009f\u202a-\u202e\u2066-\u2069]")
+
     def test_scan_without_patterns_uses_exit_status(self):
         """Without output patterns, only the exit status decides the outcome."""
         self.assertEqual(audit.scan({}, 0, "anything")["outcome"], "pass")

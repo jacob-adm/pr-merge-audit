@@ -1395,10 +1395,15 @@ def confirmed(c):
     return bool(c.get("culprit")) and c["pair"]["outcome"] not in ("pass", "flaky")
 
 
+# C0, DEL and C1 controls (a terminal reads U+009B as CSI and U+009D as OSC), and the bidi
+# embedding, override and isolate characters that make text display in another order.
+CONTROLS = re.compile("[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]+")
+
+
 def clean(text, table=False):
     """Text from test output, made safe inside a Markdown code span (and a table cell)."""
     # Collapse control characters, neutralise backticks and cap the length.
-    text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(text)).replace("`", "'")
+    text = CONTROLS.sub(" ", str(text)).replace("`", "'")
     if len(text) > 200:
         text = text[:200] + "..."
     return text.replace("|", "\\|") if table else text
@@ -1409,7 +1414,7 @@ def prose(text):
 
     Keeps a name or reason from adding table cells, list items, links, mentions or HTML.
     """
-    text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(text))
+    text = CONTROLS.sub(" ", str(text))
     return re.sub(r"([\\`*_\[\]<>|#!~&@])", r"\\\1", text)
 
 
