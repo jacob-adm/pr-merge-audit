@@ -1801,6 +1801,28 @@ class AuditJson(unittest.TestCase):
                     self.assertTrue(doc["errors"][0]["message"].startswith("cannot read results"))
                     self.assertIn("cannot read results", out.stderr)
 
+    def test_object_without_build_records_is_not_clean(self):
+        """A JSON object that holds no build (empty, a snapshot, a cut-off file) is exit 2."""
+        res = json.loads((GOLDEN / "results.json").read_text())
+        snapshot = dict(res["snapshot"], prs=[{"number": 1, "title": "p1", "head": "0" * 40,
+                                                "draft": False, "status": "SUCCESS", "files": []}])
+        partial = {k: v for k, v in res.items() if k not in ("order", "steps")}
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, content in (("empty", {}), ("snapshot", snapshot), ("partial", partial),
+                                  ("order not a list", dict(res, order="12"))):
+                with self.subTest(name):
+                    path = self.write_results(tmp, content)
+                    out, doc = self.run_report(path)
+                    self.assertEqual((out.returncode, doc["findings"]), (2, []))
+                    self.assertTrue(doc["errors"][0]["message"].startswith("cannot read results"))
+                    # --json says the same, instead of an empty list that reads as no findings.
+                    plain = subprocess.run([sys.executable, str(ROOT / "pr_merge_audit.py"), "report",
+                                            "--json", "--results", str(path)],
+                                           capture_output=True, text=True)
+                    self.assertNotEqual(plain.returncode, 0)
+                    self.assertEqual(plain.stdout, "")
+                    self.assertIn("not a build's results", plain.stderr)
+
     def test_usage_error_writes_the_object(self):
         """--json with --audit-json is a usage error, still written as one object."""
         out, doc = self.run_report(GOLDEN / "results.json", "--json")

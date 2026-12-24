@@ -1704,6 +1704,16 @@ NOT_TRIED_LABELS = [
 ]
 
 
+def check_results(res):
+    """Raise ValueError unless `res` holds the build records every build writes, so a snapshot,
+    an empty object or a cut-off file is never read as a build that found nothing."""
+    if not isinstance(res, dict):
+        raise ValueError("not a results object")
+    for key in ("order", "steps", "not_tried"):
+        if not isinstance(res.get(key), list):
+            raise ValueError("not a build's results: %r is missing or not a list" % key)
+
+
 def findings(res):
     """The report's findings as flat records: one per PR, in build order then not tried, then
     one per probe. Each value comes from the results file as it is."""
@@ -1829,6 +1839,10 @@ def cmd_report(cfg, args):
     res = json.loads(Path(args.results).read_text(encoding="utf-8"))
     # Render, then write to a file or standard output.
     if args.json:
+        try:
+            check_results(res)
+        except ValueError as exc:
+            sys.exit(f"{args.results}: {exc}")
         text = json.dumps(findings(res), indent=2, sort_keys=True) + "\n"
     else:
         text = render(cfg, res)
@@ -1844,8 +1858,7 @@ def report_audit(args):
     errors, res = [], {}
     try:
         res = json.loads(Path(args.results).read_text(encoding="utf-8"))
-        if not isinstance(res, dict):
-            raise ValueError("not a results object")
+        check_results(res)
         doc = audit_result(res)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         errors.append("cannot read results file %s: %s" % (args.results, exc))
