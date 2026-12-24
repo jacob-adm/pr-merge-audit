@@ -201,4 +201,5 @@ it also compares them with that file byte for byte. See [Testing](testing.md#sel
 ## estimate
 
 `estimate` times one test-suite run on the base on this machine and scales it by the run counts
-of a reference build of the same project. See [Timings](timings.md).
+of a reference build of the same project. Its setup and test commands run without network unless
+the config says `"network": "allowed"`, as in `build`. See [Timings](timings.md).

@@ -1586,6 +1586,28 @@ class Network(unittest.TestCase):
             self.assertTrue(res["network"]["blocked"])
             self.assertEqual(res["base_tests"]["outcome"], "pass")
 
+    @unittest.skipIf(os.name == "nt", "Windows has no unprivileged way to block the network")
+    def test_estimate_runs_its_commands_without_network(self):
+        """estimate's timed run is a setup and test run too: no route out unless allowed."""
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            cfg, snap, bundle = small_project(tmp, PASSING, "SUCCESS")
+            ref = build(cfg, snap, bundle, tmp, "ref")
+            (tmp / "ref.json").write_text(json.dumps(ref))
+            # The setup command records whether an outside address was reachable from inside.
+            mark = tmp / "route.txt"
+            record = audit.NO_ROUTE_CHECK.replace(
+                "    sys.exit(1)", "    open(sys.argv[1], 'w').write('reachable'); sys.exit(1)")
+            record += "open(sys.argv[1], 'w').write('no route')\n"
+            cfg = dict(cfg, setup_cmd=["{python}", "-c", record, str(mark)])
+            args = argparse.Namespace(snapshot=str(snap), bundle=str(bundle), reference=str(tmp / "ref.json"),
+                                      work=str(tmp / "work-estimate"))
+            with contextlib.redirect_stdout(io.StringIO()):
+                audit.cmd_estimate(cfg, args)
+            self.assertEqual(mark.read_text(), "no route")
+
     def test_report_states_the_network(self):
         """The procedure says whether the network was blocked, and how."""
         res = json.loads((GOLDEN / "results.json").read_text())

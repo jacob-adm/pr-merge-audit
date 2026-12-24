@@ -1898,6 +1898,9 @@ def cmd_estimate(cfg, args):
         sys.exit(f"{args.reference} has no test_runs counts; use results from a newer build")
     check_git()
     bundle = args.bundle or str(Path(args.snapshot).with_suffix(".bundle"))
+    # The timed run is a setup and test run like a build's: without network unless allowed.
+    cfg = dict(cfg)
+    cfg["_net_prefix"], _ = no_network(cfg)
     # Time one real test-suite run on the base, on this machine.
     ws = Workspace(cfg, snap, bundle, args.work)
     wt = ws.tree("estimate", ws.base)
