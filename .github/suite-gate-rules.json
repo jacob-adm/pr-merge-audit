@@ -1,7 +1,7 @@
 {
   "format": "gate-rules/1",
   "name": "ci-warn",
-  "version": 2,
+  "version": 3,
   "checks": [
     {
       "tool": "git-surface"
@@ -11,7 +11,8 @@
       "when_changed": [
         "^\\.github/workflows/",
         "^\\.gitea/workflows/",
-        "^\\.forgejo/workflows/"
+        "^\\.forgejo/workflows/",
+        "(^|/)action\\.ya?ml$"
       ]
     },
     {
